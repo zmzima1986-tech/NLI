@@ -1,0 +1,38 @@
+name: NLI-01 native audit build
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  diagnostic-and-arm64:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Extract and verify project
+        run: |
+          python3 -m zipfile -e NLI_0.1.1.zip "$RUNNER_TEMP/nli-src"
+          cd "$RUNNER_TEMP/nli-src/NLI"
+          python3 tools/verify_package.py
+      - name: Build and test host tools
+        run: |
+          cd "$RUNNER_TEMP/nli-src/NLI"
+          python3 tools/nli01/run.py host --work "$RUNNER_TEMP/nli01"
+      - name: Install Android NDK
+        run: sdkmanager --install 'ndk;28.2.13676358'
+      - name: Build ARM64 candidates
+        run: |
+          cd "$RUNNER_TEMP/nli-src/NLI"
+          python3 tools/nli01/run.py all --work "$RUNNER_TEMP/nli01" --ndk "$ANDROID_HOME/ndk/28.2.13676358"
+      - name: Save build results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: nli01-audit
+          path: |
+            ${{ runner.temp }}/nli01/evidence/
+            ${{ runner.temp }}/nli01/artifacts/
+          if-no-files-found: warn
+          
