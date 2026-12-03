@@ -1,0 +1,42 @@
+name: NLI device diagnostic APK
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build-diagnostic:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Extract and verify current NLI ZIP
+        run: |
+          python3 -m zipfile -e NLI_0.1.1.zip "$RUNNER_TEMP/nli-device-src"
+          cd "$RUNNER_TEMP/nli-device-src/NLI"
+          python3 tools/verify_package.py
+          head -n 3 PROJECT_STATUS.md
+      - name: Test diagnostic I/O on host
+        run: |
+          cd "$RUNNER_TEMP/nli-device-src/NLI"
+          bash tools/nli01/diagnostic/test_host.sh
+      - name: Install Android SDK components
+        run: |
+          SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          test -x "$SDKMANAGER"
+          "$SDKMANAGER" --install 'platforms;android-35' 'build-tools;35.0.0'
+      - name: Build and verify signed diagnostic APK
+        run: |
+          cd "$RUNNER_TEMP/nli-device-src/NLI"
+          bash tools/nli01/diagnostic/build_apk.sh "$RUNNER_TEMP/nli-device-output"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: NLI-diagnostic
+          path: ${{ runner.temp }}/nli-device-output/NLI-diagnostic.apk
+          if-no-files-found: error
+          
