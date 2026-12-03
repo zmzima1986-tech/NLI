@@ -25,12 +25,15 @@ jobs:
         run: |
           cd "$RUNNER_TEMP/nli-device-src/NLI"
           bash tools/nli01/diagnostic/test_host.sh
+          python3 tests/nli01/diagnostic/test_signing.py
       - name: Install Android SDK components
         run: |
           SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
           test -x "$SDKMANAGER"
           "$SDKMANAGER" --install 'platforms;android-35' 'build-tools;35.0.0'
       - name: Build and verify signed diagnostic APK
+        env:
+          NLI_SIGNING_BUNDLE: ${{ secrets.NLI_SIGNING_BUNDLE }}
         run: |
           cd "$RUNNER_TEMP/nli-device-src/NLI"
           bash tools/nli01/diagnostic/build_apk.sh "$RUNNER_TEMP/nli-device-output"
