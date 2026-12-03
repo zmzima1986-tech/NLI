@@ -21,7 +21,11 @@ jobs:
           cd "$RUNNER_TEMP/nli-src/NLI"
           python3 tools/nli01/run.py host --work "$RUNNER_TEMP/nli01"
       - name: Install Android NDK
-        run: sdkmanager --install 'ndk;28.2.13676358'
+        run: |
+          SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          test -x "$SDKMANAGER"
+          "$SDKMANAGER" --install 'ndk;28.2.13676358'
+          test -f "$ANDROID_HOME/ndk/28.2.13676358/build/cmake/android.toolchain.cmake"
       - name: Build ARM64 candidates
         run: |
           cd "$RUNNER_TEMP/nli-src/NLI"
