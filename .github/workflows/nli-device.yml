@@ -6,7 +6,7 @@ permissions:
 jobs:
   build-diagnostic:
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 35
     steps:
       - uses: actions/checkout@v4
         with:
@@ -39,7 +39,7 @@ jobs:
           bash tools/nli01/diagnostic/build_apk.sh "$RUNNER_TEMP/nli-device-output"
       - uses: actions/upload-artifact@v4
         with:
-          name: NLI-diagnostic
-          path: ${{ runner.temp }}/nli-device-output/NLI-diagnostic.apk
+          name: NLI-diagnostic-build-${{ github.run_number }}-attempt${{ github.run_attempt }}
+          path: ${{ runner.temp }}/nli-device-output/NLI-diagnostic-*-build${{ github.run_number }}-attempt${{ github.run_attempt }}.apk
           if-no-files-found: error
           
