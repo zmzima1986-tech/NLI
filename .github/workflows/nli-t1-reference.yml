@@ -12,8 +12,6 @@ jobs:
         with:
           persist-credentials: false
       - name: Verify NLI package and acquire pinned source
-        env:
-          NLI_GITHUB_READ_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/t1-evidence"
