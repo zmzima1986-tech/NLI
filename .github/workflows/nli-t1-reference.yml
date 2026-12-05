@@ -1,0 +1,61 @@
+name: NLI T1 independent reference (P02)
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  t1-reference:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 55
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify NLI package and acquire pinned source
+        env:
+          NLI_GITHUB_READ_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/t1-evidence"
+          python3 -m zipfile -e NLI_0.1.1.zip "$RUNNER_TEMP/t1-src"
+          cd "$RUNNER_TEMP/t1-src/NLI"
+          python3 -B tools/verify_package.py | tee "$RUNNER_TEMP/t1-evidence/package.log"
+          python3 -B tools/nli01/run.py fetch-reference --work "$RUNNER_TEMP/t1-deps" 2>&1 | tee "$RUNNER_TEMP/t1-evidence/fetch.log"
+          python3 -B tools/nli01/run.py check-reference --work "$RUNNER_TEMP/t1-deps"
+          git -C "$RUNNER_TEMP/t1-deps/sources/llama.cpp" rev-parse HEAD > "$RUNNER_TEMP/t1-evidence/source-commit.txt"
+          uname -a > "$RUNNER_TEMP/t1-evidence/host.txt"
+          free -b >> "$RUNNER_TEMP/t1-evidence/host.txt"
+          c++ --version >> "$RUNNER_TEMP/t1-evidence/host.txt"
+      - name: Build unmodified reference and candidate independently
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/t1-src/NLI"
+          src="$RUNNER_TEMP/t1-deps/sources/llama.cpp"
+          cmake -S native-core/tests/direct-reference -B "$RUNNER_TEMP/t1-reference" -G Ninja -DCMAKE_BUILD_TYPE=Release -DNLI_LLAMA_SOURCE="$src" 2>&1 | tee "$RUNNER_TEMP/t1-evidence/ref-config.log"
+          cmake --build "$RUNNER_TEMP/t1-reference" --target nli-direct-reference --parallel 2 2>&1 | tee "$RUNNER_TEMP/t1-evidence/ref-build.log"
+          cmake -S native-core -B "$RUNNER_TEMP/t1-candidate" -G Ninja -DCMAKE_BUILD_TYPE=Release -DNLI_LLAMA_SOURCE="$src" -DNLI_CORE_FULL_TESTS=ON -DBUILD_TESTING=OFF 2>&1 | tee "$RUNNER_TEMP/t1-evidence/candidate-config.log"
+          cmake --build "$RUNNER_TEMP/t1-candidate" --target nli-moe-full-test --parallel 2 2>&1 | tee "$RUNNER_TEMP/t1-evidence/candidate-build.log"
+          python3 -B tools/nli01/run.py check-reference --work "$RUNNER_TEMP/t1-deps"
+      - name: Download exact public T1 GGUF for ephemeral reference test
+        run: |
+          set -euo pipefail
+          curl --fail --location --retry 3 --connect-timeout 30 --max-time 1200 --proto '=https' --proto-redir '=https' \
+            'https://huggingface.co/allenai/OLMoE-1B-7B-0924-Instruct-GGUF/resolve/d7c44e1d5d537f5ff814a45322a4798b2e792548/olmoe-1b-7b-0924-instruct-q4_k_m.gguf' \
+            --output "$RUNNER_TEMP/t1.gguf"
+          test "$(stat -c %s "$RUNNER_TEMP/t1.gguf")" = 4213512672
+          printf '%s  %s\n' 8c310f1435a1222338fd2d3d974975be9cd908180b644bab0c2a94da1ac32f3f "$RUNNER_TEMP/t1.gguf" | sha256sum --check
+      - name: Run three reference processes then FULL and SERIAL
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/t1-src/NLI"
+          python3 -B tools/nli01/diagnostic/compare_t1_processes.py \
+            --reference "$RUNNER_TEMP/t1-reference/nli-direct-reference" \
+            --candidate "$RUNNER_TEMP/t1-candidate/nli-moe-full-test" \
+            --model "$RUNNER_TEMP/t1.gguf" --out "$RUNNER_TEMP/t1-evidence/results"
+      - name: Preserve logs only (no model, APK, or signing secrets)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: nli-t1-p02-${{ github.run_id }}-attempt${{ github.run_attempt }}
+          path: ${{ runner.temp }}/t1-evidence/
+          if-no-files-found: warn
